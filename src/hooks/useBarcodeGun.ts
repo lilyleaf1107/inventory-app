@@ -21,7 +21,7 @@ interface UseBarcodeGunOptions {
 export function useBarcodeGun({
   onScan,
   enabled = true,
-  maxInterval = 200,
+  maxInterval = 400,
   minLength = 3,
 }: UseBarcodeGunOptions) {
   const bufferRef = useRef('')

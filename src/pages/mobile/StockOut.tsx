@@ -110,13 +110,13 @@ export default function MobileStockOut() {
 
   // 统一绑定单号：校验长度（≥10位字母数字），通过后绑定并查重复
   const bindTracking = useCallback((raw: string): boolean => {
-    const v = raw.trim()
+    const v = raw.trim().toUpperCase()
     if (!v) { toast.warning('请输入单号'); return false }
-    if (!/^[A-Za-z0-9]+$/.test(v)) { toast.warning('单号只能是字母和数字'); return false }
-    if (v.length < 10) { toast.warning('单号长度不足（需≥10位）'); return false }
+    if (!/^[A-Z0-9]+$/.test(v)) { toast.warning('单号只能是字母和数字'); return false }
+    if (v.length < 10) { toast.warning(`长度不足：当前读到 ${v}（${v.length}位），需≥10位`); return false }
     setTrackingNo(v)
     setTrackingBound(true)
-    toast.success(`✅ 已绑定：${v}`)
+    toast.success(`✅ 已绑定：${v}（${v.length}位）`)
     checkDuplicateTracking(v).then((date) => { if (date) showDupWarning(v, date) })
     return true
   }, [checkDuplicateTracking, showDupWarning])
@@ -684,13 +684,14 @@ export default function MobileStockOut() {
                         ref={trackingInputRef}
                         value={trackingNo}
                         onChange={(e) => {
-                          const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '')
+                          const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
                           setTrackingNo(cleaned)
                           setTrackingBound(false)
                           if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
+                          // 等扫码枪把整条单号发完再绑定（0.8秒无新字符才算扫完，避免长单号被截断）
                           bindTimerRef.current = setTimeout(() => {
                             if (bindTracking(cleaned)) trackingInputRef.current?.blur()
-                          }, 200)
+                          }, 800)
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
