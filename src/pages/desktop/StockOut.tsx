@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { supabase, getProductImageUrl } from '@/lib/supabase'
 import { getSettings } from '@/lib/settings'
+import { analyzeTracking } from '@/lib/tracking'
 import { useAuthStore } from '@/store/auth'
 import { useBarcodeGun } from '@/hooks/useBarcodeGun'
 import { useDevice } from '@/hooks/useDevice'
@@ -70,7 +71,8 @@ export default function StockOutPage() {
   const [offlineNote, setOfflineNote] = useState('')
   const [remark, setRemark] = useState('')
   const trackingInputRef = useRef<HTMLInputElement>(null)
-  const bindTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 单号识别结果（快递公司 / 位数 / 完不完整），随输入实时计算
+  const trackingAnalysis = analyzeTracking(trackingNo)
 
   // 重复出库警告：顶部居中大红色横幅（toast 在右上角太不起眼）
   const [dupWarning, setDupWarning] = useState<{ no: string; date: string } | null>(null)
@@ -467,6 +469,16 @@ export default function StockOutPage() {
       return
     }
     const cls = classifyScanCode(val)
+    const a = analyzeTracking(val)
+    // 半截单号（认出快递但位数不够 / 纯数字不足13位）：填回框里等补全，绝不绑定
+    const looksPartial = (a.courier && !a.complete) || /^\d{6,12}$/.test(a.cleaned)
+    if (cls.type !== 'product' && !a.complete && looksPartial) {
+      setTrackingNo(a.cleaned)
+      setTrackingBound(false)
+      toast.warning(`单号不完整：${a.hint}`)
+      setTimeout(() => trackingInputRef.current?.focus(), 50)
+      return
+    }
     if (cls.type === 'garbage') {
       // 输入框已过滤非字母数字，走到这里基本是长度不足
       toast.warning('单号长度不足（快递单号需≥10位，产品码为4位纯数字）')
@@ -852,7 +864,7 @@ export default function StockOutPage() {
               {shipMode === 'online' ? (
                 <>
                   <Label htmlFor="tracking_no" className="text-sm font-medium">
-                    快递单号（扫码枪扫入，输完自动绑定）
+                    快递单号（扫码枪扫入，认出快递且位数完整才自动绑定）
                   </Label>
                   <Input
                     id="tracking_no"
@@ -862,15 +874,12 @@ export default function StockOutPage() {
                       const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '')
                       setTrackingNo(cleaned)
                       setTrackingBound(false)
-                      if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
-                      bindTimerRef.current = setTimeout(() => {
-                        if (cleaned.trim()) handleTrackingBind(cleaned)
-                      }, 200)
+                      // 不靠停顿时间猜：只有认出快递公司且位数完整才自动绑定
+                      if (analyzeTracking(cleaned).autoBind) handleTrackingBind(cleaned)
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault()
-                        if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
                         handleTrackingBind(e.currentTarget.value)
                       }
                     }}
@@ -883,7 +892,6 @@ export default function StockOutPage() {
                       variant="default"
                       className="px-5 text-sm flex-1 h-full"
                       onClick={() => {
-                        if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
                         handleTrackingBind(trackingNo)
                       }}
                     >
@@ -894,7 +902,6 @@ export default function StockOutPage() {
                       variant="outline"
                       className="px-5 text-sm flex-1 h-full"
                       onClick={() => {
-                        if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
                         setTrackingNo('')
                         setTrackingBound(false)
                         setTimeout(() => trackingInputRef.current?.focus(), 30)
@@ -903,6 +910,14 @@ export default function StockOutPage() {
                       <X className="h-4 w-4 mr-1" /> 清空
                     </Button>
                   </div>
+                  {/* 识别结果常驻显示：哪家快递、几位、完不完整，一眼可核对 */}
+                  <p
+                    className={`text-xs font-mono break-all ${
+                      trackingAnalysis.complete ? 'text-green-600' : 'text-amber-600'
+                    }`}
+                  >
+                    {trackingAnalysis.hint}
+                  </p>
                 </>
               ) : (
                 <>

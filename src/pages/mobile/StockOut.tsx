@@ -30,6 +30,7 @@ import { supabase, getProductImageUrl } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
 import { useBarcodeGun } from '@/hooks/useBarcodeGun'
 import { getSettings } from '@/lib/settings'
+import { analyzeTracking } from '@/lib/tracking'
 import type { Product, Location, Inventory, ProductBundle } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -78,7 +79,8 @@ export default function MobileStockOut() {
   const [remark, setRemark] = useState('')
   const [operatorName, setOperatorName] = useState('')
   const trackingInputRef = useRef<HTMLInputElement>(null)
-  const bindTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 单号识别结果（快递公司 / 位数 / 完不完整），随输入实时计算
+  const trackingAnalysis = analyzeTracking(trackingNo)
 
   // 重复出库警告：顶部居中大红色横幅（toast 太小注意不到）
   const [dupWarning, setDupWarning] = useState<{ no: string; date: string } | null>(null)
@@ -381,6 +383,17 @@ export default function MobileStockOut() {
     try {
       const p = await resolveProductByCode(code)
       if (!p) {
+        const a = analyzeTracking(code)
+        // 半截单号（认出快递但位数不够 / 纯数字不足13位）：填回框里等补全，绝不绑定
+        const looksPartial = (a.courier && !a.complete) || /^\d{6,12}$/.test(a.cleaned)
+        if (!a.complete && looksPartial) {
+          setShipMode('online')
+          setTrackingNo(a.cleaned)
+          setTrackingBound(false)
+          toast.warning(`单号不完整：${a.hint}`)
+          setTimeout(() => trackingInputRef.current?.focus(), 50)
+          return
+        }
         // 当单号处理：4位纯数字是产品码但没查到产品，也提示异常
         if (bindTracking(code)) {
           setShipMode('online')
@@ -687,15 +700,14 @@ export default function MobileStockOut() {
                           const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '')
                           setTrackingNo(cleaned)
                           setTrackingBound(false)
-                          if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
-                          bindTimerRef.current = setTimeout(() => {
-                            if (bindTracking(cleaned)) trackingInputRef.current?.blur()
-                          }, 200)
+                          // 不靠停顿时间猜：只有认出快递公司且位数完整才自动绑定
+                          if (analyzeTracking(cleaned).autoBind && bindTracking(cleaned)) {
+                            trackingInputRef.current?.blur()
+                          }
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault()
-                            if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
                             if (bindTracking(trackingNo)) trackingInputRef.current?.blur()
                           }
                         }}
@@ -728,7 +740,6 @@ export default function MobileStockOut() {
                         variant="outline"
                         className="flex-1 text-xs font-semibold h-full"
                         onClick={() => {
-                          if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
                           setTrackingNo('')
                           setTrackingBound(false)
                           setTimeout(() => trackingInputRef.current?.focus(), 30)
@@ -737,6 +748,14 @@ export default function MobileStockOut() {
                         <X className="h-3.5 w-3.5 mr-0.5" /> 清空
                       </Button>
                     </div>
+                    {/* 识别结果常驻显示：哪家快递、几位、完不完整，一眼可核对 */}
+                    <p
+                      className={`text-[11px] leading-4 font-mono break-all ${
+                        trackingAnalysis.complete ? 'text-green-600' : 'text-amber-600'
+                      }`}
+                    >
+                      {trackingAnalysis.hint}
+                    </p>
                   </>
                 ) : (
                   <>
