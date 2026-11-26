@@ -12,7 +12,7 @@
  */
 
 export interface TrackingAnalysis {
-  /** 过滤掉非字母数字后的内容（保留原始大小写，用于存储） */
+  /** 过滤掉非字母数字并统一大写（用于显示和存储，避免大小写导致查重对不上） */
   cleaned: string
   /** 位数 */
   length: number
@@ -41,9 +41,9 @@ const DIGIT_RULES: { length: number; courier: string }[] = [
 ]
 
 export function analyzeTracking(raw: string): TrackingAnalysis {
-  const cleaned = raw.replace(/[^A-Za-z0-9]/g, '')
+  const cleaned = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
   const length = cleaned.length
-  const upper = cleaned.toUpperCase()
+  const upper = cleaned
 
   const base = { cleaned, length }
 

@@ -415,7 +415,7 @@ export default function StockOutPage() {
 
   // 判断扫码内容：乱码 / 产品码(4位纯数字) / 单号(≥10位字母数字)
   const classifyScanCode = (raw: string): { type: 'garbage' | 'product' | 'tracking'; value: string } => {
-    const v = raw.trim()
+    const v = raw.trim().toUpperCase()
     if (!v) return { type: 'garbage', value: v }
     // 乱码检测：只允许字母和数字
     if (!/^[A-Za-z0-9]+$/.test(v)) return { type: 'garbage', value: v }
@@ -871,7 +871,7 @@ export default function StockOutPage() {
                     ref={trackingInputRef}
                     value={trackingNo}
                     onChange={(e) => {
-                      const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '')
+                      const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
                       setTrackingNo(cleaned)
                       setTrackingBound(false)
                       // 不靠停顿时间猜：只有认出快递公司且位数完整才自动绑定
