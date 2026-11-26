@@ -413,7 +413,7 @@ export default function StockOutPage() {
 
   // 判断扫码内容：乱码 / 产品码(4位纯数字) / 单号(≥10位字母数字)
   const classifyScanCode = (raw: string): { type: 'garbage' | 'product' | 'tracking'; value: string } => {
-    const v = raw.trim().toUpperCase()
+    const v = raw.trim()
     if (!v) return { type: 'garbage', value: v }
     // 乱码检测：只允许字母和数字
     if (!/^[A-Za-z0-9]+$/.test(v)) return { type: 'garbage', value: v }
@@ -469,7 +469,7 @@ export default function StockOutPage() {
     const cls = classifyScanCode(val)
     if (cls.type === 'garbage') {
       // 输入框已过滤非字母数字，走到这里基本是长度不足
-      toast.warning(`无法识别：当前读到 ${cls.value || '空'}（${cls.value.length}位），快递单号需≥10位，产品码为4位纯数字`)
+      toast.warning('单号长度不足（快递单号需≥10位，产品码为4位纯数字）')
       return
     }
     if (cls.type === 'product') {
@@ -483,7 +483,7 @@ export default function StockOutPage() {
     setTrackingBound(true)
     trackingInputRef.current?.blur()
     document.body.focus()
-    toast.success(`✅ 已绑定单号：${cls.value}（${cls.value.length}位）`)
+    toast.success(`✅ 已绑定单号：${cls.value}`)
     checkDuplicateTracking(cls.value).then((date) => {
       if (!date) return
       // 顶部居中大红色横幅，停留 6 秒
@@ -859,14 +859,13 @@ export default function StockOutPage() {
                     ref={trackingInputRef}
                     value={trackingNo}
                     onChange={(e) => {
-                      const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+                      const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '')
                       setTrackingNo(cleaned)
                       setTrackingBound(false)
                       if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
-                      // 等扫码枪把整条单号发完再绑定（0.8秒无新字符才算扫完，避免长单号被截断）
                       bindTimerRef.current = setTimeout(() => {
                         if (cleaned.trim()) handleTrackingBind(cleaned)
-                      }, 800)
+                      }, 200)
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
