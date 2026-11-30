@@ -21,13 +21,15 @@ interface UseBarcodeGunOptions {
 export function useBarcodeGun({
   onScan,
   enabled = true,
-  maxInterval = 200,
+  maxInterval = 600,
   minLength = 3,
 }: UseBarcodeGunOptions) {
   const bufferRef = useRef('')
   const lastTimeRef = useRef(0)
   const onScanRef = useRef(onScan)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 纯字母短片段（如 YT / JT / DPK）：PDA 卡顿会被切成一小段，先暂存等数字拼上
+  const pendingPrefixRef = useRef<{ text: string; at: number } | null>(null)
 
   // 保持最新的 onScan 引用
   useEffect(() => {
@@ -36,10 +38,25 @@ export function useBarcodeGun({
 
   const flushBuffer = useCallback(() => {
     const code = bufferRef.current.trim()
+    bufferRef.current = ''
+    if (!code) return
+
+    // 纯字母短片段（2~4 个字母）不单独处理，暂存起来等后面的数字
+    if (/^[A-Za-z]{2,4}$/.test(code)) {
+      pendingPrefixRef.current = { text: code, at: Date.now() }
+      return
+    }
+
     if (code.length >= minLength) {
+      const pending = pendingPrefixRef.current
+      pendingPrefixRef.current = null
+      // 1.5 秒内来了数字段 → 把暂存的字母前缀拼回去
+      if (pending && /^\d/.test(code) && Date.now() - pending.at < 1500) {
+        onScanRef.current(pending.text + code)
+        return
+      }
       onScanRef.current(code)
     }
-    bufferRef.current = ''
   }, [minLength])
 
   const handleKeyDown = useCallback(

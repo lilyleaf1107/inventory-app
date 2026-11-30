@@ -445,7 +445,7 @@ export default function StockOutPage() {
 
   // 单号输入框绑定逻辑（Enter 或停顿自动触发都走这里）
   const handleTrackingBind = useCallback((raw: string) => {
-    const val = raw.trim()
+    const val = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
     if (!val) {
       toast.warning('请输入单号')
       return
@@ -859,12 +859,24 @@ export default function StockOutPage() {
                     ref={trackingInputRef}
                     value={trackingNo}
                     onChange={(e) => {
-                      const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
-                      setTrackingNo(cleaned)
+                      // 原样接收：输入过程中不改写内容，否则会打断扫码枪输入，字母会丢
+                      const v = e.target.value
+                      setTrackingNo(v)
+                      setTrackingBound(false)
+                      if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
+                      // 输入法还在拼写时先不判定，等拼完（onCompositionEnd）再处理
+                      if ((e.nativeEvent as any).isComposing) return
+                      bindTimerRef.current = setTimeout(() => {
+                        if (v.trim()) handleTrackingBind(v)
+                      }, 200)
+                    }}
+                    onCompositionEnd={(e) => {
+                      const v = (e.target as HTMLInputElement).value
+                      setTrackingNo(v)
                       setTrackingBound(false)
                       if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
                       bindTimerRef.current = setTimeout(() => {
-                        if (cleaned.trim()) handleTrackingBind(cleaned)
+                        if (v.trim()) handleTrackingBind(v)
                       }, 200)
                     }}
                     onKeyDown={(e) => {
@@ -875,7 +887,7 @@ export default function StockOutPage() {
                       }
                     }}
                     placeholder="扫/输快递单号"
-                    className={`h-11 text-base font-mono tracking-wide ${trackingBound ? 'border-green-500 bg-green-50 focus:border-green-500' : ''}`}
+                    className={`h-11 text-base font-mono tracking-wide uppercase ${trackingBound ? 'border-green-500 bg-green-50 focus:border-green-500' : ''}`}
                   />
                   <div className="flex gap-2 flex-1">
                     <Button

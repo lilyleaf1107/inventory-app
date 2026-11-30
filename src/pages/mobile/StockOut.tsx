@@ -110,7 +110,7 @@ export default function MobileStockOut() {
 
   // 统一绑定单号：校验长度（≥10位字母数字），通过后绑定并查重复
   const bindTracking = useCallback((raw: string): boolean => {
-    const v = raw.trim().toUpperCase()
+    const v = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
     if (!v) { toast.warning('请输入单号'); return false }
     if (!/^[A-Za-z0-9]+$/.test(v)) { toast.warning('单号只能是字母和数字'); return false }
     if (v.length < 10) { toast.warning('单号长度不足（需≥10位）'); return false }
@@ -684,12 +684,24 @@ export default function MobileStockOut() {
                         ref={trackingInputRef}
                         value={trackingNo}
                         onChange={(e) => {
-                          const cleaned = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
-                          setTrackingNo(cleaned)
+                          // 原样接收：输入过程中不改写内容，否则会打断扫码枪输入，字母会丢
+                          const v = e.target.value
+                          setTrackingNo(v)
+                          setTrackingBound(false)
+                          if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
+                          // 输入法还在拼写时先不判定，等拼完（onCompositionEnd）再处理
+                          if ((e.nativeEvent as any).isComposing) return
+                          bindTimerRef.current = setTimeout(() => {
+                            if (bindTracking(v)) trackingInputRef.current?.blur()
+                          }, 200)
+                        }}
+                        onCompositionEnd={(e) => {
+                          const v = (e.target as HTMLInputElement).value
+                          setTrackingNo(v)
                           setTrackingBound(false)
                           if (bindTimerRef.current) clearTimeout(bindTimerRef.current)
                           bindTimerRef.current = setTimeout(() => {
-                            if (bindTracking(cleaned)) trackingInputRef.current?.blur()
+                            if (bindTracking(v)) trackingInputRef.current?.blur()
                           }, 200)
                         }}
                         onKeyDown={(e) => {
@@ -700,7 +712,7 @@ export default function MobileStockOut() {
                           }
                         }}
                         placeholder="扫/输单号"
-                        className={`h-10 text-sm font-mono tracking-wide flex-1 ${trackingBound ? 'border-green-500 bg-green-50' : ''}`}
+                        className={`h-10 text-sm font-mono tracking-wide flex-1 uppercase ${trackingBound ? 'border-green-500 bg-green-50' : ''}`}
                       />
                       <Button
                         type="button"
